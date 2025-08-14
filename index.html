@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI‑Enhanced Safe Routes Navigator (Crime‑Aware Routing)</title>
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <!-- Leaflet Routing Machine CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+  <!-- Marker Cluster CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.Default.css" />
+
+  <style>
+    /* ===== Reset & Base ===== */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; font-family: Arial, sans-serif; overflow: hidden; touch-action: manipulation; }
+
+    /* ===== Map ===== */
+    #map { position: absolute; inset: 0 0 80px 0; width: 100%; height: calc(100% - 80px); z-index: 1; -webkit-tap-highlight-color: transparent; }
+
+    /* ===== Floating: Search Button ===== */
+    .top-left-button { position: absolute; top: 70px; left: 20px; z-index: 1000; }
+    .top-left-button button { background: #000; border: none; border-radius: 50%; width: 50px; height: 50px; box-shadow: 0 2px 5px rgba(0,0,0,.3); cursor: pointer; }
+    .top-left-button img { width: 30px; height: 30px; filter: invert(1); pointer-events: none; transition: transform .2s; }
+    .top-left-button img:hover { transform: scale(1.1); }
+
+    /* ===== Search Panel ===== */
+    .search-panel { position: absolute; top: 130px; left: 20px; background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.2); z-index: 1000; width: calc(100% - 40px); max-width: 350px; display: none; }
+    .search-panel input { width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid #ddd; border-radius: 5px; font-size: 16px; }
+    .search-panel .search-button { background: #000; color: #fff; border: none; padding: 10px 15px; border-radius: 5px; cursor: pointer; width: 100%; margin-bottom: 10px; }
+    .search-options { display: flex; gap: 10px; }
+    .search-options button { flex: 1; padding: 10px; border: none; border-radius: 5px; cursor: pointer; font-size: 14px; transition: all .2s; }
+    .crime-rate-btn { background: #d9534f; color: #fff; }
+    .crime-rate-btn:hover { background: #c9302c; }
+    .flood-btn { background: #5bc0de; color: #fff; }
+    .flood-btn:hover { background: #31b0d5; }
+    .avoid-toggle { display: flex; align-items: center; gap: 8px; margin: 8px 0 12px; font-size: 14px; }
+
+    /* ===== Flood Panel ===== */
+    .flood-panel { position: absolute; top: 130px; left: 20px; background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.2); z-index: 1000; width: calc(100% - 40px); max-width: 350px; max-height: 60vh; overflow-y: auto; display: none; }
+    .flood-panel h3 { margin-top: 0; color: #5bc0de; border-bottom: 1px solid #eee; padding-bottom: 10px; }
+    .flood-category { margin-bottom: 15px; }
+    .flood-category h4 { margin: 15px 0 10px; display: flex; align-items: center; font-size: 16px; }
+    .flood-list { list-style: none; }
+    .flood-list li { padding: 8px 0; border-bottom: 1px solid #f5f5f5; cursor: pointer; transition: background-color .2s; display: flex; align-items: center; font-size: 14px; }
+    .flood-list li:hover { background: #f9f9f9; }
+    .flood-list li:last-child { border-bottom: none; }
+    .close-flood-panel { position: absolute; top: 10px; right: 10px; background: none; border: none; font-size: 18px; cursor: pointer; color: #999; }
+    .risk-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; }
+    .high-risk { background: #d9534f; } .medium-risk { background: #f0ad4e; } .low-risk { background: #5cb85c; }
+
+    /* ===== Settings Menu ===== */
+    .settings-menu { position: absolute; bottom: 90px; right: 20px; background: #fff; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.2); z-index: 1000; width: 220px; display: none; overflow: hidden; }
+    .settings-menu button { display: block; width: 100%; padding: 12px 15px; text-align: left; background: none; border: none; border-bottom: 1px solid #eee; cursor: pointer; transition: background-color .2s; }
+    .settings-menu button:hover { background: #f5f5f5; }
+    .settings-menu button:last-child { border-bottom: none; }
+
+    /* ===== Emergency Panel ===== */
+    .emergency-panel { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #fff; padding: 25px; border-radius: 10px; box-shadow: 0 4px 20px rgba(0,0,0,.3); z-index: 1000; width: 280px; display: none; text-align: center; }
+    .emergency-panel h3 { color: #d9534f; margin-top: 0; }
+    .emergency-number { font-size: 24px; font-weight: bold; margin: 15px 0; color: #333; }
+    .emergency-buttons { display: flex; gap: 10px; margin-top: 20px; }
+    .emergency-buttons button { flex: 1; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; transition: all .2s; }
+    .call-now { background: #d9534f; color: #fff; } .call-now:hover { background: #c9302c; }
+    .cancel-emergency { background: #f0f0f0; color: #333; } .cancel-emergency:hover { background: #e0e0e0; }
+
+    /* ===== Bottom Navigation ===== */
+    .div-nav { position: fixed; bottom: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,.9); height: 80px; padding: 0 10px; z-index: 1000; box-shadow: 0 -2px 5px rgba(0,0,0,.2); }
+    .div-nav button { background: none; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; height: 100%; transition: all .2s; -webkit-tap-highlight-color: transparent; flex: 1; }
+    .div-nav button:hover { background: rgba(0,0,0,.05); }
+    .abe-button { flex: 2; } .abe-button img { height: 60px; width: auto; max-width: 100%; }
+    .emergency-button { flex: 1; } .emergency-button img { height: 50px; width: auto; max-width: 80%; }
+    .settings-button { flex: 2; } .settings-button img { height: 60px; width: auto; max-width: 100%; }
+    .div-nav button:not(:last-child) { border-right: 1px solid #ddd; }
+
+    /* ===== Legend ===== */
+    .info.legend { padding: 6px 8px; background: rgba(255,255,255,.9); box-shadow: 0 0 15px rgba(0,0,0,.2); border-radius: 5px; line-height: 18px; color: #555; }
+    .info.legend h4 { margin: 0 0 5px; color: #777; }
+    .info.legend i { width: 18px; height: 18px; float: left; margin-right: 8px; opacity: .7; }
+
+    /* ===== Account Security ===== */
+    .account-security-panel { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #fff; padding: 25px; border-radius: 10px; box-shadow: 0 4px 20px rgba(0,0,0,.3); z-index: 1000; width: 320px; max-width: 90%; display: none; }
+    .account-security-panel h3 { margin-top: 0; color: #333; border-bottom: 1px solid #eee; padding-bottom: 10px; }
+    .user-info { margin: 15px 0; }
+    .user-info div { margin-bottom: 10px; }
+    .user-info label { font-weight: bold; display: inline-block; width: 110px; }
+    .change-password { margin-top: 20px; }
+    .change-password h4 { margin-bottom: 10px; color: #333; }
+    .change-password input { width: 100%; padding: 8px; margin-bottom: 10px; border: 1px solid #ddd; border-radius: 4px; }
+    .account-buttons { display: flex; justify-content: space-between; margin-top: 20px; gap: 10px; }
+    .account-buttons button { padding: 8px 15px; border: none; border-radius: 4px; cursor: pointer; flex: 1; }
+    .save-password { background: #5cb85c; color: #fff; } .save-password:hover { background: #4cae4c; }
+    .close-account { background: #f0f0f0; color: #333; } .close-account:hover { background: #e0e0e0; }
+
+    /* ===== Route Instructions ===== */
+    .route-instructions { position: absolute; bottom: 90px; left: 20px; background: #fff; padding: 15px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.2); z-index: 1000; width: calc(100% - 40px); max-width: 350px; max-height: 220px; overflow-y: auto; display: none; }
+    .route-instructions h4 { margin-top: 0; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+    .route-instructions ol { padding-left: 20px; margin: 10px 0 0; }
+    .route-instructions li { margin-bottom: 8px; font-size: 14px; }
+
+    /* ===== Custom Markers ===== */
+    .location-marker { background: #3388ff; border-radius: 50%; border: 2px solid #fff; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: bold; font-size: 12px; }
+
+    /* ===== Geolocation Button ===== */
+    .geolocation-btn { position: absolute; top: 130px; right: 20px; background: #fff; border: none; border-radius: 50%; width: 40px; height: 40px; box-shadow: 0 1px 5px rgba(0,0,0,.2); cursor: pointer; z-index: 1000; display: flex; align-items: center; justify-content: center; }
+    .geolocation-btn img { width: 20px; height: 20px; }
+
+    /* ===== Mobile ===== */
+    @media (max-width: 480px) {
+      .top-left-button { top: 20px; left: 15px; }
+      .search-panel, .flood-panel { top: 80px; left: 15px; width: calc(100% - 30px); }
+      .geolocation-btn { top: 80px; }
+      .route-instructions { bottom: 100px; left: 15px; width: calc(100% - 30px); }
+      .div-nav { height: 70px; }
+      .abe-button img, .settings-button img { height: 50px; }
+      .emergency-button img { height: 40px; }
+    }
+
+    /* ===== Leaflet Overrides ===== */
+    .leaflet-container { background: #f5f5f5; }
+    .leaflet-control-container .leaflet-top { top: 80px; }
+    .leaflet-control-container .leaflet-bottom { bottom: 85px; }
+  </style>
+</head>
+<body>
+  <!-- Map -->
+  <div id="map"></div>
+
+  <!-- Search Toggle Button -->
+  <div class="top-left-button">
+    <button type="button" id="searchButton" aria-label="Open search panel">
+      <img class="search-icon" src="https://cdn-icons-png.flaticon.com/512/54/54481.png" id="searchIcon" alt="Search">
+    </button>
+  </div>
+
+  <!-- Search Panel -->
+  <div class="search-panel" id="searchPanel">
+    <input type="text" id="currentLocation" placeholder="Enter your location" />
+    <input type="text" id="destination" placeholder="Enter your destination" />
+
+    <label class="avoid-toggle"><input type="checkbox" id="avoidHighCrime" checked /> Avoid highest crime areas</label>
+
+    <button class="search-button" id="searchSubmit">Search Safe Route</button>
+
+    <div class="search-options">
+      <button class="crime-rate-btn" id="crimeRateBtn">Crime Rate</button>
+      <button class="flood-btn" id="floodBtn">Flood</button>
+    </div>
+  </div>
+
+  <!-- Flood Panel -->
+  <div class="flood-panel" id="floodPanel">
+    <button class="close-flood-panel" id="closeFloodPanel">×</button>
+    <h3>Flood‑Prone Streets</h3>
+
+    <div class="flood-category high">
+      <h4><span class="risk-dot high-risk"></span>High Flood Risk</h4>
+      <ul class="flood-list">
+        <li data-street="3 Marias">3 Marias</li>
+        <li data-street="Alcantara">Alcantara</li>
+        <li data-street="Alegria">Alegria</li>
+        <li data-street="Alex">Alex</li>
+        <li data-street="Algeciras">Algeciras</li>
+        <li data-street="Altura Ext.">Altura Ext.</li>
+        <li data-street="Aly 1">Aly 1</li>
+        <li data-street="Aly 2">Aly 2</li>
+        <li data-street="Aly 3">Aly 3</li>
+        <li data-street="Ansures">Ansures</li>
+        <li data-street="Antipolo">Antipolo</li>
+        <li data-street="Arenas">Arenas</li>
+        <li data-street="Arevalo">Arevalo</li>
+        <li data-street="Atis">Atis</li>
+        <li data-street="B. Tuazon">B. Tuazon</li>
+        <li data-street="Basilio">Basilio</li>
+        <li data-street="Bataan">Bataan</li>
+        <li data-street="Batanes">Batanes</li>
+        <li data-street="Batanes Ext.">Batanes Ext.</li>
+        <li data-street="Benito">Benito</li>
+        <li data-street="Benny">Benny</li>
+        <li data-street="Beting">Beting</li>
+        <li data-street="Blumentritt">Blumentritt</li>
+        <li data-street="Bohol">Bohol</li>
+        <li data-street="Buenos Aires">Buenos Aires</li>
+        <li data-street="Calabash A">Calabash A</li>
+        <li data-street="Calabash B">Calabash B</li>
+        <li data-street="Calabash Road">Calabash Road</li>
+        <li data-street="Legarda">Legarda Street</li>
+      </ul>
+    </div>
+
+    <div class="flood-category medium">
+      <h4><span class="risk-dot medium-risk"></span>Medium Flood Risk</h4>
+      <ul class="flood-list">
+        <li data-street="Sta Mesa">Sta Mesa Street</li>
+      </ul>
+    </div>
+
+    <div class="flood-category low">
+      <h4><span class="risk-dot low-risk"></span>Low Flood Risk</h4>
+      <ul class="flood-list">
+        <li data-street="Abad Santos">Abad Santos Street</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- Settings Menu -->
+  <div class="settings-menu" id="settingsMenu">
+    <button id="accountSecurityBtn">
+      <img src="/3.jpg" alt="" width="20" style="margin-right: 10px;" />
+      Account and Security
+    </button>
+    <button id="notificationBtn">
+      <img src="/2.avif" alt="" width="20" style="margin-right: 10px;" />
+      Notification
+    </button>
+    <button id="faqBtn">
+      <img src="/4.webp" alt="" width="20" style="margin-right: 10px;" />
+      FAQ
+    </button>
+  </div>
+
+  <!-- Emergency Contact Panel -->
+  <div class="emergency-panel" id="emergencyPanel">
+    <h3>Emergency Contact</h3>
+    <div class="emergency-number">0915 881 1986</div>
+    <div class="emergency-buttons">
+      <button class="cancel-emergency" id="cancelEmergency">Cancel</button>
+      <button class="call-now" id="callNow">Call Now</button>
+    </div>
+  </div>
+
+  <!-- Account Security Panel -->
+  <div class="account-security-panel" id="accountSecurityPanel">
+    <h3>Account Information</h3>
+    <div class="user-info">
+      <div>
+        <label>USN:</label>
+        <span id="username">0912812212</span>
+      </div>
+      <div>
+        <label>Last Name:</label>
+        <span id="lastName">Morales</span>
+      </div>
+      <div>
+        <label>First Name:</label>
+        <span id="firstName">Kim Xyrone</span>
+      </div>
+    </div>
+
+    <div class="change-password">
+      <h4>Change Password</h4>
+      <input type="password" id="currentPassword" placeholder="Current Password" />
+      <input type="password" id="newPassword" placeholder="New Password" />
+      <input type="password" id="confirmPassword" placeholder="Confirm New Password" />
+    </div>
+
+    <div class="account-buttons">
+      <button class="close-account" id="closeAccountPanel">Close</button>
+      <button class="save-password" id="savePassword">Save Changes</button>
+    </div>
+  </div>
+
+  <!-- Route Instructions -->
+  <div class="route-instructions" id="routeInstructions">
+    <h4>Route Directions</h4>
+    <ol id="instructionsList"></ol>
+  </div>
+
+  <!-- Geolocation Button -->
+  <button class="geolocation-btn" id="geolocationBtn" title="Find my location">
+    <img src="https://cdn-icons-png.flaticon.com/512/535/535137.png" alt="Location" />
+  </button>
+
+  <!-- Bottom Navigation -->
+  <div class="div-nav">
+    <button class="abe-button"><img src="https://upload.wikimedia.org/wikipedia/commons/thumb/9/9a/Map_marker.svg/480px-Map_marker.svg.png" alt="ABE button" /></button>
+    <button class="emergency-button" id="emergencyButton"><img src="https://cdn-icons-png.flaticon.com/512/1828/1828843.png" alt="Emergency call" /></button>
+    <button class="settings-button" id="settingsButton"><img src="https://cdn-icons-png.flaticon.com/512/2099/2099058.png" alt="Settings" /></button>
+  </div>
+
+  <!-- Scripts: Leaflet & Plugins -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.4.1/dist/leaflet.markercluster.js"></script>
+  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+
+  <script>
+    // =====================
+    // Map Initialization
+    // =====================
+    const map = L.map('map').setView([14.5995, 120.9842], 15);
+
+    const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors', maxZoom: 19
+    }).addTo(map);
+
+    const osmHumanitarian = L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors, HOT style', maxZoom: 19
+    });
+
+    const osmBlackAndWhite = L.tileLayer('https://tiles.wmflabs.org/bw-mapnik/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors', maxZoom: 19
+    });
+
+    L.control.layers({ 'Standard': osmLayer, 'Humanitarian': osmHumanitarian, 'Black & White': osmBlackAndWhite }, null, { position: 'topright' }).addTo(map);
+    L.control.scale({ position: 'bottomleft' }).addTo(map);
+
+    // =====================
+    // Crime Data (sample)
+    // =====================
+    const crimeData = [
+      // High risk
+      { lat: 14.60165, lng: 120.99604, intensity: 0.9, type: 'Robbery', date: '2023-05-15' },
+      { lat: 14.60237, lng: 120.99505, intensity: 0.92, type: 'Robbery', date: '2023-05-15' },
+      { lat: 14.60236, lng: 120.99449, intensity: 0.9, type: 'Robbery', date: '2023-05-15' },
+      { lat: 14.60203, lng: 120.99280, intensity: 0.9, type: 'Robbery', date: '2023-05-15' },
+      { lat: 14.60189, lng: 120.99275, intensity: 0.88, type: 'Robbery', date: '2023-05-15' },
+      { lat: 14.60196, lng: 120.99274, intensity: 0.9, type: 'Robbery', date: '2023-05-15' },
+      { lat: 14.60179, lng: 120.99273, intensity: 0.9, type: 'Robbery', date: '2023-05-15' },
+      { lat: 14.6005, lng: 120.9832, intensity: 0.82, type: 'Assault', date: '2023-05-10' },
+      { lat: 14.5985, lng: 120.9852, intensity: 0.85, type: 'Burglary', date: '2023-05-05' },
+      // Moderate
+      { lat: 14.6015, lng: 120.9822, intensity: 0.6, type: 'Theft', date: '2023-04-28' },
+      { lat: 14.5975, lng: 120.9862, intensity: 0.5, type: 'Vandalism', date: '2023-04-20' },
+      { lat: 14.6025, lng: 120.9812, intensity: 0.55, type: 'Fraud', date: '2023-04-15' }
+    ];
+
+    // Flood‑prone streets (demo)
+    const floodStreets = {
+      'Legarda': [[14.6030, 120.9920],[14.6025, 120.9915],[14.6020, 120.9910],[14.6015, 120.9905]],
+      'Sta Mesa': [[14.6050, 120.9950],[14.6045, 120.9945],[14.6040, 120.9940],[14.6035, 120.9935]],
+      'Abad Santos': [[14.6070, 120.9980],[14.6065, 120.9975],[14.6060, 120.9970],[14.6055, 120.9965]],
+      '3 Marias': [[14.6080, 120.9990],[14.6075, 120.9985]],
+      'Alcantara': [[14.6090, 121.0000],[14.6085, 120.9995]]
+    };
+
+    // =====================
+    // State
+    // =====================
+    let routeControl = null;
+    let currentLocationMarker = null; let destinationMarker = null; let userLocationMarker = null;
+    let crimeHeatLayer = null; let crimeMarkersLayer = null; let crimeLegend = null;
+    let floodPolylines = {};
+
+    // =====================
+    // Geocoding Helpers (Nominatim)
+    // =====================
+    async function geocodeAddress(address) {
+      try {
+        const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address)}&limit=1&countrycodes=ph`);
+        const data = await r.json();
+        if (data && data.length > 0) return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon), displayName: data[0].display_name };
+        return null;
+      } catch (e) { console.error('Geocode error:', e); return null; }
+    }
+    async function reverseGeocode(lat, lng) {
+      try {
+        const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`);
+        const data = await r.json();
+        if (data && data.display_name) return data.display_name; return null;
+      } catch (e) { console.error('Reverse geocode error:', e); return null; }
+    }
+
+    // =====================
+    // Crime Layers
+    // =====================
+    function showCrimeData() {
+      if (crimeHeatLayer) map.removeLayer(crimeHeatLayer);
+      if (crimeMarkersLayer) map.removeLayer(crimeMarkersLayer);
+
+      const heatData = crimeData.map(c => [c.lat, c.lng, c.intensity]);
+      crimeHeatLayer = L.heatLayer(heatData, { radius: 25, blur: 15, maxZoom: 17, gradient: { 0.4: 'blue', 0.6: 'lime', 0.7: 'yellow', 0.8: 'orange', 0.9: 'red' } }).addTo(map);
+
+      crimeMarkersLayer = L.markerClusterGroup();
+      crimeData.forEach(c => {
+        const color = c.intensity >= 0.8 ? 'red' : c.intensity >= 0.6 ? 'orange' : 'yellow';
+        const m = L.circleMarker([c.lat, c.lng], { radius: 8, fillColor: color, color: '#000', weight: 1, opacity: 1, fillOpacity: .8 })
+          .bindPopup(`<b>${c.type}</b><br>Date: ${c.date}<br>Severity: ${c.intensity >= 0.8 ? 'High' : (c.intensity >= 0.6 ? 'Moderate' : 'Low')}`);
+        crimeMarkersLayer.addLayer(m);
+      });
+      map.addLayer(crimeMarkersLayer);
+
+      if (crimeLegend) crimeLegend.remove();
+      crimeLegend = L.control({ position: 'bottomright' });
+      crimeLegend.onAdd = function () {
+        const div = L.DomUtil.create('div', 'info legend');
+        div.innerHTML = '<h4>Crime Severity</h4>' +
+          '<i style="background: orange"></i> Moderate Crime<br>' +
+          '<i style="background: red"></i> High Crime';
+        return div;
+      };
+      crimeLegend.addTo(map);
+
+      const bounds = L.latLngBounds(crimeData.map(c => [c.lat, c.lng]));
+      if (bounds.isValid()) map.fitBounds(bounds.pad(0.1));
+    }
+    function hideCrimeData() {
+      if (crimeHeatLayer) { map.removeLayer(crimeHeatLayer); crimeHeatLayer = null; }
+      if (crimeMarkersLayer) { map.removeLayer(crimeMarkersLayer); crimeMarkersLayer = null; }
+      if (crimeLegend) { crimeLegend.remove(); crimeLegend = null; }
+    }
+
+    // =====================
+    // Flood Drawing
+    // =====================
+    function showFloodStreet(name) {
+      hideAllFloodStreets();
+      if (!floodStreets[name]) return;
+      // pick visual weight by risk category in list
+      let color = '#5cb85c', weight = 4;
+      if (document.querySelector(`.flood-category.high [data-street="${name}"]`)) { color = '#d9534f'; weight = 8; }
+      else if (document.querySelector(`.flood-category.medium [data-street="${name}"]`)) { color = '#f0ad4e'; weight = 6; }
+
+      const poly = L.polyline(floodStreets[name], { color, weight, opacity: .8 }).addTo(map).bindPopup(`<b>${name} Street</b><br>Flood risk: ${color === '#d9534f' ? 'High' : (color === '#f0ad4e' ? 'Medium' : 'Low')}`);
+      floodPolylines[name] = poly;
+      const b = L.latLngBounds(floodStreets[name]);
+      if (b.isValid()) map.fitBounds(b.pad(0.1));
+    }
+    function hideAllFloodStreets() { Object.values(floodPolylines).forEach(p => map.removeLayer(p)); floodPolylines = {}; }
+
+    // =====================
+    // User Location
+    // =====================
+    function locateUser() {
+      if (!navigator.geolocation) return alert('Geolocation is not supported by your browser');
+      navigator.geolocation.getCurrentPosition(async pos => {
+        const { latitude: lat, longitude: lng } = pos.coords;
+        if (userLocationMarker) map.removeLayer(userLocationMarker);
+        userLocationMarker = L.marker([lat, lng], { icon: L.divIcon({ className: 'location-marker', html: 'You', iconSize: [20, 20] }) }).addTo(map).bindPopup('Your current location');
+        map.setView([lat, lng], 16);
+        const addr = await reverseGeocode(lat, lng); if (addr) document.getElementById('currentLocation').value = addr;
+      }, err => alert('Unable to get your location: ' + err.message), { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+    }
+
+    // =====================
+    // CRIME‑AWARE ROUTING
+    // =====================
+    // Build no‑go circular buffers around highest‑crime points
+    function buildNoGoAreas() {
+      const HIGH_THRESHOLD = 0.8; // intensity threshold considered "highest"
+      const RADIUS_M = 120;       // buffer radius around each high‑crime point (meters)
+      return crimeData
+        .filter(c => c.intensity >= HIGH_THRESHOLD)
+        .map(c => ({ center: L.latLng(c.lat, c.lng), radius: RADIUS_M }));
+    }
+
+    // Check if route coordinates pass through any no‑go circle; return list of offending centers
+    function findOffenders(routeCoords, noGo) {
+      const offenders = [];
+      for (let i = 0; i < routeCoords.length; i++) {
+        const p = routeCoords[i];
+        for (let j = 0; j < noGo.length; j++) {
+          const d = map.distance(p, noGo[j].center);
+          if (d < noGo[j].radius) { offenders.push(noGo[j]); }
+        }
+      }
+      // Deduplicate by center latlng string
+      const key = ll => ll.center.lat.toFixed(6) + ',' + ll.center.lng.toFixed(6);
+      const seen = new Set();
+      return offenders.filter(o => (seen.has(key(o)) ? false : (seen.add(key(o)), true)));
+    }
+
+    // Compute a detour waypoint just outside of the no‑go circle, perpendicular to the start‑end direction
+    function computeDetourWaypoint(offender, startLL, endLL) {
+      const OFFSET_FACTOR = 1.8; // place detour at radius * factor from center
+      // Direction vector from start to end
+      const dx = endLL.lng - startLL.lng; const dy = endLL.lat - startLL.lat;
+      // Perpendicular vectors (lat,lng space approximation)
+      let perp = { lat: -dx, lng: dy };
+      // Normalize roughly (not geographic exact, good enough at city scale)
+      const mag = Math.hypot(perp.lat, perp.lng) || 1; perp.lat /= mag; perp.lng /= mag;
+      // Try both perpendicular directions; pick the one farther from center‑>start line
+      const rDegLat = (offender.radius * OFFSET_FACTOR) / 111320; // meters to degrees lat
+      const rDegLng = rDegLat / Math.cos(offender.center.lat * Math.PI / 180);
+      const cand1 = L.latLng(offender.center.lat + perp.lat * rDegLat, offender.center.lng + perp.lng * rDegLng);
+      const cand2 = L.latLng(offender.center.lat - perp.lat * rDegLat, offender.center.lng - perp.lng * rDegLng);
+      // Heuristic: use the candidate that increases distance from the line segment start‑end at offender center
+      const dist1 = map.distance(cand1, offender.center);
+      const dist2 = map.distance(cand2, offender.center);
+      return dist1 >= dist2 ? cand1 : cand2;
+    }
+
+    // Use bare OSRM router to test candidate waypoint sets without drawing
+    const osrm = L.Routing.osrmv1({ serviceUrl: 'https://router.project-osrm.org/route/v1', profile: 'foot' });
+    function routeQueryLatLngs(latlngs) {
+      return new Promise((resolve, reject) => {
+        const wps = latlngs.map(ll => L.Routing.waypoint(L.latLng(ll.lat, ll.lng)));
+        osrm.route(wps, (err, routes) => {
+          if (err || !routes || !routes[0]) return reject(err || new Error('No route'));
+          resolve(routes[0]);
+        });
+      });
+    }
+
+    // Draw the final accepted route using Routing Control (for nice UI) and show instructions
+    async function drawRouteWithInstructions(start, end, via) {
+      if (routeControl) { map.removeControl(routeControl); routeControl = null; }
+      if (currentLocationMarker) map.removeLayer(currentLocationMarker);
+      if (destinationMarker) map.removeLayer(destinationMarker);
+
+      currentLocationMarker = L.marker([start.lat, start.lng], { icon: L.divIcon({ className: 'location-marker', html: 'A', iconSize: [20, 20] }) }).addTo(map).bindPopup(`Start: ${start.displayName || 'Start'}`);
+      destinationMarker = L.marker([end.lat, end.lng], { icon: L.divIcon({ className: 'location-marker', html: 'B', iconSize: [20, 20] }) }).addTo(map).bindPopup(`Destination: ${end.displayName || 'Destination'}`);
+
+      const wps = [L.latLng(start.lat, start.lng)];
+      if (via) wps.push(via);
+      wps.push(L.latLng(end.lat, end.lng));
+
+      routeControl = L.Routing.control({
+        waypoints: wps,
+        routeWhileDragging: false,
+        showAlternatives: false,
+        addWaypoints: false,
+        draggableWaypoints: false,
+        fitSelectedRoutes: true,
+        show: false,
+        lineOptions: { styles: [{ color: '#3388ff', opacity: 0.8, weight: 5 }] },
+        createMarker: () => null
+      }).addTo(map);
+
+      routeControl.on('routesfound', e => {
+        const instructionsList = document.getElementById('instructionsList');
+        instructionsList.innerHTML = '';
+        const r = e.routes[0];
+        (r.instructions || []).forEach(inst => {
+          const li = document.createElement('li'); li.innerHTML = inst.text; instructionsList.appendChild(li);
+        });
+        if (r.summary) {
+          const summaryLi = document.createElement('li');
+          summaryLi.style.fontWeight = 'bold'; summaryLi.style.marginTop = '10px';
+          summaryLi.textContent = `Distance: ${(r.summary.totalDistance/1000).toFixed(1)} km, Time: ${Math.round(r.summary.totalTime/60)} min`;
+          instructionsList.appendChild(summaryLi);
+        }
+        document.getElementById('routeInstructions').style.display = 'block';
+      });
+    }
+
+    // Calculate a route that avoids highest‑crime areas by injecting a detour waypoint if needed
+    async function calculateSafeRoute(start, end, avoidHighCrime) {
+      const noGo = avoidHighCrime ? buildNoGoAreas() : [];
+      const maxAttempts = avoidHighCrime ? 3 : 1;
+      let via = null; // single detour waypoint heuristic
+
+      // Try progressively with added detour(s)
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        // Build waypoint list for this attempt
+        const latlngs = [ { lat: start.lat, lng: start.lng } ];
+        if (via) latlngs.push({ lat: via.lat, lng: via.lng });
+        latlngs.push({ lat: end.lat, lng: end.lng });
+
+        try {
+          const route = await routeQueryLatLngs(latlngs);
+          const offenders = avoidHighCrime ? findOffenders(route.coordinates, noGo) : [];
+          if (offenders.length === 0) {
+            // Accept and draw
+            await drawRouteWithInstructions(start, end, via);
+            return;
+          } else {
+            // Compute a new detour around first offender
+            const detour = computeDetourWaypoint(offenders[0], L.latLng(start.lat, start.lng), L.latLng(end.lat, end.lng));
+            via = detour; // update detour and loop
+          }
+        } catch (e) {
+          console.warn('Routing attempt failed:', e);
+          // keep looping; if all attempts fail, fall through
+        }
+      }
+
+      // Fallback: draw direct route even if it might cross no‑go (best effort)
+      await drawRouteWithInstructions(start, end, via);
+    }
+
+    // =====================
+    // UI Elements & Events
+    // =====================
+    const searchButton = document.getElementById('searchButton');
+    const searchIcon = document.getElementById('searchIcon');
+    const searchPanel = document.getElementById('searchPanel');
+    const currentLocationInput = document.getElementById('currentLocation');
+    const destinationInput = document.getElementById('destination');
+    const searchSubmit = document.getElementById('searchSubmit');
+    const crimeRateBtn = document.getElementById('crimeRateBtn');
+    const floodBtn = document.getElementById('floodBtn');
+    const floodPanel = document.getElementById('floodPanel');
+    const closeFloodPanel = document.getElementById('closeFloodPanel');
+    const settingsButton = document.getElementById('settingsButton');
+    const settingsMenu = document.getElementById('settingsMenu');
+    const accountSecurityBtn = document.getElementById('accountSecurityBtn');
+    const notificationBtn = document.getElementById('notificationBtn');
+    const faqBtn = document.getElementById('faqBtn');
+    const emergencyButton = document.getElementById('emergencyButton');
+    const emergencyPanel = document.getElementById('emergencyPanel');
+    const callNow = document.getElementById('callNow');
+    const cancelEmergency = document.getElementById('cancelEmergency');
+    const accountSecurityPanel = document.getElementById('accountSecurityPanel');
+    const closeAccountPanel = document.getElementById('closeAccountPanel');
+    const savePasswordBtn = document.getElementById('savePassword');
+    const currentPassword = document.getElementById('currentPassword');
+    const newPassword = document.getElementById('newPassword');
+    const confirmPassword = document.getElementById('confirmPassword');
+    const geolocationBtn = document.getElementById('geolocationBtn');
+    const avoidHighCrimeCheckbox = document.getElementById('avoidHighCrime');
+
+    // Search panel toggle
+    function toggleSearchPanel(show) {
+      searchPanel.style.display = show ? 'block' : (searchPanel.style.display === 'block' ? 'none' : 'block');
+      if (searchPanel.style.display === 'block') { settingsMenu.style.display = 'none'; emergencyPanel.style.display = 'none'; floodPanel.style.display = 'none'; accountSecurityPanel.style.display = 'none'; }
+    }
+    searchIcon.addEventListener('click', e => { e.stopPropagation(); toggleSearchPanel(); });
+    searchButton.addEventListener('click', () => toggleSearchPanel());
+
+    // Crime layer toggle
+    let crimeDataVisible = false;
+    crimeRateBtn.addEventListener('click', () => { if (crimeDataVisible) { hideCrimeData(); } else { showCrimeData(); } crimeDataVisible = !crimeDataVisible; });
+
+    // Flood panel toggle
+    floodBtn.addEventListener('click', () => {
+      if (floodPanel.style.display === 'block') { floodPanel.style.display = 'none'; hideAllFloodStreets(); }
+      else { floodPanel.style.display = 'block'; searchPanel.style.display = 'none'; settingsMenu.style.display = 'none'; emergencyPanel.style.display = 'none'; accountSecurityPanel.style.display = 'none'; }
+    });
+    closeFloodPanel.addEventListener('click', () => { floodPanel.style.display = 'none'; hideAllFloodStreets(); });
+    document.querySelectorAll('.flood-list li').forEach(li => li.addEventListener('click', function(){ showFloodStreet(this.getAttribute('data-street')); }));
+
+    // Settings menu
+    settingsButton.addEventListener('click', e => { e.stopPropagation(); settingsMenu.style.display = settingsMenu.style.display === 'block' ? 'none' : 'block'; searchPanel.style.display = 'none'; emergencyPanel.style.display = 'none'; floodPanel.style.display = 'none'; accountSecurityPanel.style.display = 'none'; });
+    accountSecurityBtn.addEventListener('click', () => { settingsMenu.style.display = 'none'; searchPanel.style.display = 'none'; emergencyPanel.style.display = 'none'; floodPanel.style.display = 'none'; accountSecurityPanel.style.display = 'block'; });
+    notificationBtn.addEventListener('click', () => { alert('Notification settings clicked'); settingsMenu.style.display = 'none'; });
+    faqBtn.addEventListener('click', () => { alert('FAQ clicked'); settingsMenu.style.display = 'none'; });
+
+    // Emergency
+    emergencyButton.addEventListener('click', e => { e.stopPropagation(); emergencyPanel.style.display = emergencyPanel.style.display === 'block' ? 'none' : 'block'; searchPanel.style.display = 'none'; settingsMenu.style.display = 'none'; floodPanel.style.display = 'none'; accountSecurityPanel.style.display = 'none'; });
+    callNow.addEventListener('click', () => { alert('Calling emergency number: 0915 881 1986'); emergencyPanel.style.display = 'none'; });
+    cancelEmergency.addEventListener('click', () => emergencyPanel.style.display = 'none');
+
+    // Account panel
+    closeAccountPanel.addEventListener('click', () => { accountSecurityPanel.style.display = 'none'; currentPassword.value=''; newPassword.value=''; confirmPassword.value=''; });
+    savePasswordBtn.addEventListener('click', () => {
+      const currentPwd = currentPassword.value, newPwd = newPassword.value, confirmPwd = confirmPassword.value;
+      if (!currentPwd || !newPwd || !confirmPwd) return alert('Please fill in all password fields');
+      if (newPwd !== confirmPwd) return alert('New passwords do not match');
+      if (newPwd.length < 6) return alert('Password must be at least 6 characters long');
+      alert('Password change request sent! (Demo)'); currentPassword.value=''; newPassword.value=''; confirmPassword.value=''; accountSecurityPanel.style.display = 'none';
+    });
+
+    // Geolocation
+    geolocationBtn.addEventListener('click', () => locateUser());
+
+    // Search submit (CRIME‑AWARE)
+    searchSubmit.addEventListener('click', async () => {
+      const cur = currentLocationInput.value.trim();
+      const dest = destinationInput.value.trim();
+      if (!dest) return alert('Please enter a destination');
+
+      let start;
+      if (cur) start = await geocodeAddress(cur);
+      else if (userLocationMarker) { const ll = userLocationMarker.getLatLng(); start = { lat: ll.lat, lng: ll.lng, displayName: 'Current Location' }; }
+      else return alert('Please enter your location or use the location button');
+
+      const end = await geocodeAddress(dest);
+      if (!start || !end) return alert('Could not find one or both locations. Please try again with more specific addresses.');
+
+      document.getElementById('routeInstructions').style.display = 'none';
+      await calculateSafeRoute(start, end, avoidHighCrimeCheckbox.checked);
+    });
+
+    // Close panels when clicking outside
+    document.addEventListener('click', ev => {
+      if (!searchPanel.contains(ev.target) && ev.target !== document.getElementById('searchButton') && ev.target !== document.getElementById('searchIcon')) searchPanel.style.display = 'none';
+      if (!settingsMenu.contains(ev.target) && ev.target !== settingsButton) settingsMenu.style.display = 'none';
+      if (!emergencyPanel.contains(ev.target) && ev.target !== emergencyButton) emergencyPanel.style.display = 'none';
+      if (!floodPanel.contains(ev.target) && ev.target !== floodBtn) floodPanel.style.display = 'none';
+      if (!accountSecurityPanel.contains(ev.target) && ev.target !== accountSecurityBtn) { accountSecurityPanel.style.display = 'none'; currentPassword.value=''; newPassword.value=''; confirmPassword.value=''; }
+    });
+  </script>
+</body>
+</html>
